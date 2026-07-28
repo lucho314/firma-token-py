@@ -51,6 +51,11 @@ Name: "{group}\Desinstalar {#MyAppName}";  Filename: "{uninstallexe}"
 Name: "{userdesktop}\{#MyAppName}";        Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
 Name: "{userstartup}\{#MyAppName}";        Filename: "{app}\{#MyAppExe}"; Tasks: autostart
 
+[InstallDelete]
+; Borrar el .env en cada (re)instalacion: el servicio lo regenera al arrancar
+; con los valores por defecto. Asi un .env tocado sin querer vuelve a estado limpio.
+Type: files; Name: "{localappdata}\FirmadorToken\.env"
+
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "Iniciar {#MyAppName} ahora"; Flags: nowait postinstall skipifsilent
 
