@@ -24,6 +24,8 @@ import requests
 from dotenv import load_dotenv
 import os
 
+from error_reporting import report_exception
+
 # Directorio de datos: junto al script en desarrollo; en %LOCALAPPDATA% cuando
 # corre como .exe empaquetado (Program Files / carpeta de instalación puede ser
 # de solo lectura para el usuario, y _MEIPASS es temporal y se borra al salir).
@@ -321,8 +323,10 @@ def _procesar_job(job_id: str, zip_bytes: bytes, cuit_firmante: str | None = Non
                 _jobs[job_id]["estado"] = "subiendo"
             try:
                 _subir_firmados(token, firmados)
-            except Exception:
+            except Exception as e:
                 print(traceback.format_exc())
+                report_exception("subir-firmados", e,
+                                 extra={"job": job_id, "documentos": len(firmados)})
                 _finalizar_job(
                     job_id, "error",
                     "No se pudieron enviar los documentos al servidor. Reintente más tarde.",
@@ -352,6 +356,7 @@ def _procesar_job(job_id: str, zip_bytes: bytes, cuit_firmante: str | None = Non
 
     except Exception as e:
         print(traceback.format_exc())
+        report_exception("procesar-job", e, extra={"job": job_id})
         detalle = f"{type(e).__name__}: {e}"
 
         # Documento que ya trae una firma en el mismo campo: el backend devolvió como
@@ -442,8 +447,9 @@ def firmar():
         print(f"No se pudo conectar a {BASE_URL}: {e.reason}")
         return jsonify({"error": f"No se pudo conectar a {BASE_URL}", "detalle": str(e.reason)}), 502
 
-    except Exception:
+    except Exception as e:
         print(traceback.format_exc())
+        report_exception("firmar", e)
         return jsonify({"error": "Error interno al firmar"}), 500
 
 

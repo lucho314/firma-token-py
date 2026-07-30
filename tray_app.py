@@ -14,14 +14,14 @@ lo primero es redirigir a un log en disco antes de importar nada que imprima.
 import os
 import sys
 
-# ── Log a archivo cuando corre empaquetado y sin consola ──────────────────────
-_LOG_DIR = os.path.join(os.getenv("LOCALAPPDATA", os.path.expanduser("~")), "FirmadorToken")
-os.makedirs(_LOG_DIR, exist_ok=True)
+# ── Logging rotativo + reporte de errores ─────────────────────────────────────
+# Se configura ANTES de importar server.py para capturar también lo que imprime
+# al importarse. Redirige stdout/stderr al log rotativo (la app corre --windowed,
+# sin consola) y engancha los handlers globales de excepciones no capturadas.
+from error_reporting import setup_logging, install_global_handlers, LOG_DIR as _LOG_DIR
 
-if getattr(sys, "frozen", False) or sys.stdout is None:
-    _log = open(os.path.join(_LOG_DIR, "firmador.log"), "a", buffering=1, encoding="utf-8")
-    sys.stdout = _log
-    sys.stderr = _log
+setup_logging()
+install_global_handlers()
 
 import ctypes
 import threading

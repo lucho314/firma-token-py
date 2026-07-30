@@ -19,7 +19,7 @@ for pkg in ("pyhanko", "pyhanko_certvalidator", "asn1crypto",
 hiddenimports += collect_submodules("pyhanko")
 hiddenimports += [
     "flask", "flask_cors", "requests", "dotenv",
-    "pystray._win32", "windows_cng",
+    "pystray._win32", "windows_cng", "error_reporting",
 ]
 
 block_cipher = None
