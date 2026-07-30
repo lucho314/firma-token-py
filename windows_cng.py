@@ -44,7 +44,6 @@ def cuit_de_cert(cert) -> str | None:
 
 # ── Constantes CNG ────────────────────────────────────────────────────────────
 CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG = 0x00040000
-CRYPT_ACQUIRE_SILENT_FLAG          = 0x00000040
 CERT_NCRYPT_KEY_SPEC               = 0xFFFFFFFF
 BCRYPT_PAD_PKCS1                   = 0x00000002
 
@@ -227,7 +226,7 @@ def _acquire_ncrypt_key(cert_der: bytes) -> int:
 
             ok = _crypt32.CryptAcquireCertificatePrivateKey(
                 ctx_ptr,
-                CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
+                CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG,
                 None,
                 ctypes.byref(nkey),
                 ctypes.byref(keyspec),
