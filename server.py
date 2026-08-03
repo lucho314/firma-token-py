@@ -24,7 +24,7 @@ import requests
 from dotenv import load_dotenv
 import os
 
-from error_reporting import report_exception
+from error_reporting import report_exception, APP_VERSION
 
 # Directorio de datos: junto al script en desarrollo; en %LOCALAPPDATA% cuando
 # corre como .exe empaquetado (Program Files / carpeta de instalación puede ser
@@ -60,7 +60,25 @@ from pyhanko.sign import signers
 from pyhanko.sign.fields import SigFieldSpec
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
+from pyhanko.stamp import TextStampStyle
+from pyhanko.pdf_utils.text import TextBoxStyle
+from pyhanko.pdf_utils.layout import SimpleBoxLayoutRule, AxisAlignment, Margins
 from windows_cng import make_cng_signer, FirmanteNoAutorizadoError
+
+# Apariencia de la firma: una sola línea de texto, sin sello ni marco,
+# pegada al borde inferior izquierdo de la página.
+_STAMP_STYLE = TextStampStyle(
+    border_width=0,
+    background=None,
+    text_box_style=TextBoxStyle(font_size=12),
+    inner_content_layout=SimpleBoxLayoutRule(
+        x_align=AxisAlignment.ALIGN_MIN,
+        y_align=AxisAlignment.ALIGN_MID,
+        margins=Margins(left=2, right=2, top=1, bottom=1),
+    ),
+    stamp_text="Firmado digitalmente por %(signer)s en la fecha %(ts)s",
+    timestamp_format="%d-%m-%Y %H:%M",
+)
 
 app = Flask(__name__)
 CORS(app)
@@ -131,7 +149,7 @@ def _nombre_campo_libre(reader) -> tuple[str, int]:
     return f"Signature{n}", n
 
 
-def _sign_pdf(pdf_bytes: bytes, cuit_esperado: str | None = None) -> bytes:
+def _sign_pdf(pdf_bytes: bytes, cuit_esperado: str | None = None, nombre: str | None = None) -> bytes:
     signer = _get_signer(cuit_esperado)
 
     src    = io.BytesIO(pdf_bytes)
@@ -139,24 +157,37 @@ def _sign_pdf(pdf_bytes: bytes, cuit_esperado: str | None = None) -> bytes:
 
     # Nombre de campo único: soporta múltiples firmantes sobre el mismo documento.
     field_name, idx = _nombre_campo_libre(reader)
-    # Cada firma visible se apila hacia arriba para no solaparse con la anterior.
-    dy  = (idx - 1) * 60
-    box = (50, 50 + dy, 300, 100 + dy)
+
+    # Las DDJJ (archivo "ddjj_...") van sin marca visible: firma invisible.
+    es_ddjj = nombre is not None and Path(nombre).stem.lower().startswith("ddjj_")
+
+    if es_ddjj:
+        box        = None
+        stamp_style = None
+    else:
+        # Firma al pie, corrida 1.5cm del borde izquierdo; pegada al borde
+        # inferior real de la página (lo más abajo posible sin cortarse).
+        x0    = 52
+        y0    = 2
+        ancho = 520
+        dx    = (idx - 1) * (ancho + 5)
+        box   = (x0 + dx, y0, x0 + dx + ancho, y0 + 34)
+        stamp_style = _STAMP_STYLE
 
     writer = IncrementalPdfFileWriter.from_reader(reader)
 
-    out = io.BytesIO()
-    signers.sign_pdf(
-        writer,
+    pdf_signer = signers.PdfSigner(
         signature_meta=signers.PdfSignatureMetadata(field_name=field_name),
         signer=signer,
+        stamp_style=stamp_style,
         new_field_spec=SigFieldSpec(
             sig_field_name=field_name,
             on_page=0,
             box=box,
         ),
-        output=out,
     )
+    out = io.BytesIO()
+    pdf_signer.sign_pdf(writer, output=out)
     return out.getvalue()
 
 
@@ -299,7 +330,7 @@ def _procesar_job(job_id: str, zip_bytes: bytes, cuit_firmante: str | None = Non
 
             for nombre in pdfs:
                 pdf_bytes    = zf.read(nombre)
-                signed_bytes = _sign_pdf(pdf_bytes, cuit_firmante)
+                signed_bytes = _sign_pdf(pdf_bytes, cuit_firmante, nombre)
 
                 stem     = Path(nombre).stem
                 out_name = f"{stem}_firmado_{ts}.pdf"
@@ -488,7 +519,7 @@ def certificados():
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok", "base_url": BASE_URL})
+    return jsonify({"status": "ok", "base_url": BASE_URL, "version": APP_VERSION})
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 # Debe coincidir con MyAppVersion en installer.iss — identifica qué build falló.
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 
 LOG_DIR  = os.path.join(os.getenv("LOCALAPPDATA", os.path.expanduser("~")), "FirmadorToken")
 LOG_FILE = os.path.join(LOG_DIR, "firmador.log")

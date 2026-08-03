@@ -24,6 +24,9 @@ doble clic (sin Python, sin dependencias), y que corre como app de bandeja
 1. Python 3.10+ (64-bit).
 2. [Inno Setup 6+](https://jrsoftware.org/isdl.php) — para el instalador.
    Agregar `iscc.exe` al PATH (típico: `C:\Program Files (x86)\Inno Setup 6`).
+   Si se instaló per-user (sin admin), en cambio queda en
+   `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` — buscar ahí si `iscc`
+   no aparece en el PATH.
 
 ## Pasos
 
