@@ -8,6 +8,7 @@ GET  /health
 
 import io
 import re
+import ssl
 import json
 import time
 import uuid
@@ -20,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 import sys
+import certifi
 import requests
 from dotenv import load_dotenv
 import os
@@ -50,6 +52,13 @@ load_dotenv(_env_file, override=True)
 BASE_URL   = os.getenv("BASE_URL", "https://portalt.ater.gob.ar").rstrip("/")
 PORT       = int(os.getenv("PORT", "8765"))
 OUTPUT_DIR = DATA_DIR / "output"
+
+# CA bundle fijo (certifi), no el store del sistema ni env vars como SSL_CERT_FILE /
+# REQUESTS_CA_BUNDLE: en máquinas con esas variables mal seteadas (restos de Anaconda,
+# Git for Windows, antivirus con inspección SSL), la verificación fallaba con
+# "unable to get local issuer certificate" aunque el navegador conectara sin problema.
+CA_BUNDLE   = certifi.where()
+SSL_CONTEXT = ssl.create_default_context(cafile=CA_BUNDLE)
 
 print(f"Config   : {_env_file}")
 OUTPUT_DIR.mkdir(exist_ok=True)
@@ -221,7 +230,7 @@ def _fetch_paquete(token: str, cuit: str | None = None) -> dict:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req) as resp:
+    with urllib.request.urlopen(req, context=SSL_CONTEXT) as resp:
         raw = resp.read()
         return {
             "_raw":         raw,
@@ -299,6 +308,7 @@ def _subir_firmados(token: str, firmados: list[dict]) -> None:
                 data={"token": token},
                 files=files,
                 timeout=60,
+                verify=CA_BUNDLE,
             )
             if resp.status_code == 200:
                 print(f"Subida OK (intento {intento}): {resp.text}")

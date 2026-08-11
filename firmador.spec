@@ -7,7 +7,7 @@ datas, binaries, hiddenimports = [], [], []
 # pyhanko y su cadena criptográfica traen submódulos/datos que PyInstaller no
 # detecta solo (se importan de forma dinámica). collect_all los arrastra.
 for pkg in ("pyhanko", "pyhanko_certvalidator", "asn1crypto",
-            "oscrypto", "cryptography", "pkcs11", "pystray", "PIL"):
+            "oscrypto", "cryptography", "pkcs11", "pystray", "PIL", "certifi"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

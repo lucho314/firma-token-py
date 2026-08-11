@@ -17,17 +17,24 @@ reporte simplemente falla en silencio y el log local sigue siendo la fuente de v
 
 import os
 import sys
+import ssl
 import json
 import socket
 import logging
 import threading
 import traceback
 import urllib.request
+import certifi
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 # Debe coincidir con MyAppVersion en installer.iss — identifica qué build falló.
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
+
+# CA bundle fijo (certifi) en vez del store del sistema o env vars como SSL_CERT_FILE:
+# ver mismo fix en server.py, evita CERTIFICATE_VERIFY_FAILED en máquinas con esas
+# variables mal seteadas.
+_SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 LOG_DIR  = os.path.join(os.getenv("LOCALAPPDATA", os.path.expanduser("~")), "FirmadorToken")
 LOG_FILE = os.path.join(LOG_DIR, "firmador.log")
@@ -116,7 +123,7 @@ def _formatear_traceback(exc: BaseException | None) -> str:
 
 def _enviar(req: urllib.request.Request) -> None:
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=10, context=_SSL_CONTEXT) as resp:
             resp.read()
     except Exception as e:  # el reporte nunca debe romper nada
         logging.getLogger("error_reporting").warning(
