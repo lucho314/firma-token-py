@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 # Debe coincidir con MyAppVersion en installer.iss — identifica qué build falló.
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 
 # CA bundle fijo (certifi) en vez del store del sistema o env vars como SSL_CERT_FILE:
 # ver mismo fix en server.py, evita CERTIFICATE_VERIFY_FAILED en máquinas con esas

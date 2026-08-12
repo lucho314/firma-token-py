@@ -42,7 +42,10 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 # donde escucha este servicio de firma (el navegador le pega a 127.0.0.1:PORT).
 _env_file = DATA_DIR / ".env"
 if not _env_file.exists():
-    _env_file.write_text("BASE_URL=https://portalt.ater.gob.ar\nPORT=8765\n", encoding="utf-8")
+    _env_file.write_text(
+        "BASE_URL=https://portalt.ater.gob.ar\nPORT=8765\nTSA_URL=https://freetsa.org/tsr\n",
+        encoding="utf-8",
+    )
 
 # override=True: el .env manda siempre. Sin esto, una variable de entorno BASE_URL
 # preexistente (heredada del proceso que lanza la app) pisa el archivo y el usuario
@@ -51,6 +54,10 @@ load_dotenv(_env_file, override=True)
 
 BASE_URL   = os.getenv("BASE_URL", "https://portalt.ater.gob.ar").rstrip("/")
 PORT       = int(os.getenv("PORT", "8765"))
+# TSA (sello de tiempo RFC3161): sin esto la fecha de firma es la que declara el
+# propio firmante (reloj local), sin prueba criptográfica de terceros. Vacío
+# desactiva el sello. FreeTSA es gratuita, se puede pisar con TSA_URL en el .env.
+TSA_URL    = os.getenv("TSA_URL", "https://freetsa.org/tsr").strip()
 OUTPUT_DIR = DATA_DIR / "output"
 
 # CA bundle fijo (certifi), no el store del sistema ni env vars como SSL_CERT_FILE /
@@ -65,7 +72,7 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from pyhanko.sign import signers
+from pyhanko.sign import signers, timestamps
 from pyhanko.sign.fields import SigFieldSpec
 from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
@@ -89,6 +96,9 @@ _STAMP_STYLE = TextStampStyle(
     timestamp_format="%d-%m-%Y %H:%M",
 )
 
+# Cliente TSA reutilizable (una instancia, no una por firma).
+_timestamper = timestamps.HTTPTimeStamper(TSA_URL, timeout=10) if TSA_URL else None
+
 app = Flask(__name__)
 CORS(app)
 
@@ -108,6 +118,7 @@ UPLOAD_BACKOFF_S  = 2
 
 print(f"BASE_URL : {BASE_URL}")
 print(f"Puerto   : {PORT}")
+print(f"TSA      : {TSA_URL or '(desactivado)'}")
 print(f"Output   : {OUTPUT_DIR}")
 
 # El signer se inicializa perezosamente (al firmar), no al arrancar — así el
@@ -188,6 +199,7 @@ def _sign_pdf(pdf_bytes: bytes, cuit_esperado: str | None = None, nombre: str | 
     pdf_signer = signers.PdfSigner(
         signature_meta=signers.PdfSignatureMetadata(field_name=field_name),
         signer=signer,
+        timestamper=_timestamper,
         stamp_style=stamp_style,
         new_field_spec=SigFieldSpec(
             sig_field_name=field_name,
