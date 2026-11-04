@@ -43,7 +43,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 _env_file = DATA_DIR / ".env"
 if not _env_file.exists():
     _env_file.write_text(
-        "BASE_URL=https://portalt.ater.gob.ar\nPORT=8765\nTSA_URL=https://freetsa.org/tsr\n",
+        "BASE_URL=https://portal.ater.gob.ar\nPORT=8765\nTSA_URL=https://freetsa.org/tsr\n",
         encoding="utf-8",
     )
 
@@ -52,7 +52,7 @@ if not _env_file.exists():
 # edita el .env sin efecto.
 load_dotenv(_env_file, override=True)
 
-BASE_URL   = os.getenv("BASE_URL", "https://portalt.ater.gob.ar").rstrip("/")
+BASE_URL   = os.getenv("BASE_URL", "https://portal.ater.gob.ar").rstrip("/")
 PORT       = int(os.getenv("PORT", "8765"))
 # TSA (sello de tiempo RFC3161): sin esto la fecha de firma es la que declara el
 # propio firmante (reloj local), sin prueba criptográfica de terceros. Vacío

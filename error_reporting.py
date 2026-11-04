@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
 # Debe coincidir con MyAppVersion en installer.iss — identifica qué build falló.
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 
 # CA bundle fijo (certifi) en vez del store del sistema o env vars como SSL_CERT_FILE:
 # ver mismo fix en server.py, evita CERTIFICATE_VERIFY_FAILED en máquinas con esas
@@ -111,7 +111,7 @@ def setup_logging() -> None:
 # ── Reporte al backend ────────────────────────────────────────────────────────
 
 def _report_url() -> str:
-    base = os.getenv("BASE_URL", "https://portalt.ater.gob.ar").rstrip("/")
+    base = os.getenv("BASE_URL", "https://portal.ater.gob.ar").rstrip("/")
     return os.getenv("ERROR_REPORT_URL") or f"{base}/api/firmador/errores"
 
 
