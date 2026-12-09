@@ -3,7 +3,7 @@
 ; Instala per-user (sin UAC), agrega autostart al iniciar sesión.
 
 #define MyAppName    "Firmador Token"
-#define MyAppVersion "1.0.5"
+#define MyAppVersion "1.0.6"
 #define MyAppExe     "FirmadorToken.exe"
 #define MyAppPublisher "ATER"
 

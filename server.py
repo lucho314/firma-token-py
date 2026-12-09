@@ -7,6 +7,8 @@ GET  /health
 """
 
 import io
+import asyncio
+import logging
 import re
 import ssl
 import json
@@ -55,9 +57,19 @@ load_dotenv(_env_file, override=True)
 BASE_URL   = os.getenv("BASE_URL", "https://portal.ater.gob.ar").rstrip("/")
 PORT       = int(os.getenv("PORT", "8765"))
 # TSA (sello de tiempo RFC3161): sin esto la fecha de firma es la que declara el
-# propio firmante (reloj local), sin prueba criptográfica de terceros. Vacío
-# desactiva el sello. FreeTSA es gratuita, se puede pisar con TSA_URL en el .env.
-TSA_URL    = os.getenv("TSA_URL", "https://freetsa.org/tsr").strip()
+# propio firmante (reloj local), sin prueba criptográfica de terceros. TSA_URL acepta
+# varias URLs separadas por coma (se prueban en orden); vacío desactiva el sello.
+# Después de las configuradas se prueban TSAs públicas de respaldo, y si ninguna
+# responde se firma igual SIN sello (mejor firma sin sello que no poder firmar).
+TSA_URL    = os.getenv("TSA_URL", "http://timestamp.digicert.com").strip()
+TSA_FALLBACKS = (
+    "http://timestamp.digicert.com",
+    "http://timestamp.sectigo.com",
+    "http://timestamp.globalsign.com/tsa/r6advanced1",
+    "http://timestamp.apple.com/ts01",
+)
+TSA_TIMEOUT_S  = 6    # por servidor
+TSA_COOLDOWN_S = 60   # tras caer todas, no reintentar durante este lapso
 OUTPUT_DIR = DATA_DIR / "output"
 
 # CA bundle fijo (certifi), no el store del sistema ni env vars como SSL_CERT_FILE /
@@ -96,8 +108,66 @@ _STAMP_STYLE = TextStampStyle(
     timestamp_format="%d-%m-%Y %H:%M",
 )
 
+class _FallbackTimeStamper(timestamps.TimeStamper):
+    """TimeStamper que prueba varias TSA en orden y recuerda la última que respondió."""
+
+    def __init__(self, urls, timeout):
+        super().__init__()
+        self._stampers = [timestamps.HTTPTimeStamper(u, timeout=timeout) for u in urls]
+        self._pref = 0
+
+    async def async_timestamp(self, message_digest, md_algorithm):
+        n = len(self._stampers)
+        errores = []
+        for k in range(n):
+            i = (self._pref + k) % n
+            st = self._stampers[i]
+            try:
+                res = await st.async_timestamp(message_digest, md_algorithm)
+            except Exception as e:  # TSA caída, 5xx, respuesta malformada, timeout
+                errores.append(f"{st.url}: {type(e).__name__}: {e}")
+                continue
+            if i != self._pref:
+                print(f"TSA activa: {st.url}")
+            self._pref = i
+            return res
+        raise timestamps.TimestampRequestError(
+            "Ninguna TSA respondió: " + " | ".join(errores))
+
+
+def _build_timestamper():
+    if not TSA_URL:
+        return None
+    urls = []
+    for u in [*TSA_URL.split(","), *TSA_FALLBACKS]:
+        u = u.strip()
+        if u and u not in urls:
+            urls.append(u)
+    return _FallbackTimeStamper(urls, TSA_TIMEOUT_S)
+
+
 # Cliente TSA reutilizable (una instancia, no una por firma).
-_timestamper = timestamps.HTTPTimeStamper(TSA_URL, timeout=10) if TSA_URL else None
+_timestamper = _build_timestamper()
+_tsa_caida_hasta = 0.0   # time.monotonic() hasta el que se firma sin sello
+
+
+def _timestamper_disponible():
+    """Devuelve el timestamper si alguna TSA responde ahora; None => firmar sin sello.
+    Se sondea ANTES de firmar para no fallar a mitad de camino (después del PIN)."""
+    global _tsa_caida_hasta
+    if _timestamper is None or time.monotonic() < _tsa_caida_hasta:
+        return None
+    try:
+        from pyhanko.sign import DEFAULT_MD
+        from pyhanko.sign.timestamps.common_utils import dummy_digest
+        asyncio.run(_timestamper.async_timestamp(dummy_digest(DEFAULT_MD), DEFAULT_MD))
+        return _timestamper
+    except Exception as e:
+        _tsa_caida_hasta = time.monotonic() + TSA_COOLDOWN_S
+        logging.getLogger("firmador").warning(
+            "TSA no disponible, se firma SIN sello de tiempo: %s", e)
+        return None
+
 
 app = Flask(__name__)
 CORS(app)
@@ -199,7 +269,7 @@ def _sign_pdf(pdf_bytes: bytes, cuit_esperado: str | None = None, nombre: str | 
     pdf_signer = signers.PdfSigner(
         signature_meta=signers.PdfSignatureMetadata(field_name=field_name),
         signer=signer,
-        timestamper=_timestamper,
+        timestamper=_timestamper_disponible(),
         stamp_style=stamp_style,
         new_field_spec=SigFieldSpec(
             sig_field_name=field_name,
